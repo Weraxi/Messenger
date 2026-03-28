@@ -1,63 +1,42 @@
 #include "../include/client.h"
-#include <algorithm>
 
-std::string current_input = "";
 std::mutex console_mutex;
+std::string input_buffer;
 std::atomic<bool> running(true);
 
-void read_messages(boost::asio::ip::tcp::socket& socket, const std::string& MyNick) {
+void read_messages(tcp::socket& socket, const std::string& MyNick) {
   try {
-    char data[4096];
-    boost::system::error_code error;
-      
     while (running) {
-      size_t length = socket.read_some(boost::asio::buffer(data), error);
+      char data[1024];
+      size_t length = socket.read_some(boost::asio::buffer(data));
       
-      if (error == boost::asio::error::eof) break;
-      if (error) continue;
-      
-      std::string raw_message(data, length);
-      
-      raw_message.erase(std::remove(raw_message.begin(), raw_message.end(), '\r'), raw_message.end());
-      
-      std::vector<std::string> messages;
-      size_t pos = 0;
-      size_t found;
-      
-      while ((found = raw_message.find('\n', pos)) != std::string::npos) {
-        std::string msg = raw_message.substr(pos, found - pos);
-        
-        if (!msg.empty()) messages.push_back(msg);
+      std::string message(data, length);
 
-        pos = found + 1;
-      }
+      std::lock_guard<std::mutex> lock(console_mutex);
 
-      if (pos < raw_message.length()) {
-        std::string msg = raw_message.substr(pos);
-        if (!msg.empty()) messages.push_back(msg);
+      std::cout << "\r" << std::string(100, ' ') << "\r";
+      
+      if (message.find("[") != std::string::npos) {
+        if (message.find("[" + MyNick + "]:") == 0) {
+          message.replace(0, MyNick.size() + 2, "[You]");
+        }
       }
       
-      for (const auto& msg : messages) {
-        std::lock_guard<std::mutex> lock(console_mutex);
-        
-        std::string temp = current_input;
-        
-        std::cout << "\r" << std::string(100, ' ') << "\r";
-        
-        std::cout << msg << "\n";
-        std::cout.flush();
-        
-        std::cout << "> " << temp;
-        std::cout.flush();
-        
-        current_input = temp;
-      }
+      std::cout << message;
+      if (message.back() != '\n') std::cout << std::endl;
+      
+      std::cout << "> " << input_buffer;
+      std::cout.flush();
     }
   }
   catch (...) {
-    if (running) {
-      std::lock_guard<std::mutex> lock(console_mutex);
-      std::cout << "\nDisconnected from server\n";
-    }
+    std::lock_guard<std::mutex> lock(console_mutex);
+    std::cout << "\nDisconnected from server\n";
+    running = false;
   }
+}
+
+void send_message(tcp::socket& socket, const std::string& msg) {
+  if (msg.empty()) return;
+  boost::asio::write(socket, boost::asio::buffer(msg + "\n"));
 }

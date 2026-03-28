@@ -3,7 +3,6 @@
 
 #include <winsock2.h>
 #include <windows.h>
-#include <mmsystem.h>
 
 #include <iostream>
 #include <vector>
@@ -11,6 +10,7 @@
 #include <thread>
 #include <memory>
 #include <mutex>
+#include <algorithm>
 #include <boost/asio.hpp>
 
 using boost::asio::ip::tcp;

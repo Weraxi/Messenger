@@ -1,12 +1,10 @@
 CXX = g++
-CXXFLAGS = -I include -I /c/cpplibs/boost_1_90_0 -static
+CXXFLAGS = -I include -I /c/cpplibs/boost_1_90_0
 LDFLAGS = -lws2_32 -lwinmm -static-libgcc -static-libstdc++ -static
 BIN_DIR = assembly
 
-# Client
 CLIENT_SRCS = src/client/main.cpp src/client_functions.cpp
 
-# Server
 SERVER_SRCS = src/server/main.cpp src/server_functions.cpp
 
 all: client server

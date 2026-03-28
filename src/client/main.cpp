@@ -3,10 +3,6 @@
 
 #pragma comment(lib, "winmm.lib")
 
-extern std::string current_input;
-extern std::mutex console_mutex;
-extern std::atomic<bool> running;
-
 int main() {
   std::cout << PROJECT_NAME << " - "
             << VERSION_FULL << "("
@@ -14,80 +10,79 @@ int main() {
   std::cout << "================================" << std::endl;
 
   boost::asio::io_context io;
-  boost::asio::ip::tcp::socket socket(io);
-  
-  try {
-    socket.connect(boost::asio::ip::tcp::endpoint(
-      boost::asio::ip::make_address("127.0.0.1"), 12345
-    ));
-  }
-  catch (std::exception& e) {
-    std::cout << "Connection error: " << e.what() << std::endl;
-    return 1;
-  }
+    
+  tcp::socket socket(io);
+  socket.connect(tcp::endpoint(
+    boost::asio::ip::make_address("127.0.0.1"), 12345
+  ));
   
   std::cout << "Connected to server!\n";
   
   std::string NickName;
-  bool nickname_accepted = false;
-  
-  while (!nickname_accepted) {
+  while (true) {
     std::cout << "Enter your nickname: ";
-    std::cout.flush();
-    
     std::getline(std::cin, NickName);
     
     boost::asio::write(socket, boost::asio::buffer(NickName + '\n'));
     
     char buffer[1024];
-    boost::system::error_code ec;
-    size_t len = socket.read_some(boost::asio::buffer(buffer), ec);
-    
-    if (ec) {
-      std::cout << "Error reading response. Try again.\n";
-      continue;
-    }
-    
+    size_t len = socket.read_some(boost::asio::buffer(buffer));
     std::string response(buffer, len);
     
-    response.erase(std::remove(response.begin(), response.end(), '\r'), response.end());
-    response.erase(std::remove(response.begin(), response.end(), '\n'), response.end());
+    std::cout << response;
     
-    if (response.find("Welcome") != std::string::npos) {
-      std::cout << response << "\n";
-      nickname_accepted = true;
-    }
-    else std::cout << response << "\n";
+    if (response.find("Welcome") != std::string::npos) break;
   }
   
-  running = true;
-  std::thread receiver(read_messages, std::ref(socket), NickName);
+  std::thread reader(read_messages, ref(socket), NickName);
   
-  std::string message;
-  while (true) {
-    {
-      std::lock_guard<std::mutex> lock(console_mutex);
-      std::cout << "> ";
-      std::cout.flush();
-    }
-    
-    std::getline(std::cin, message);
-    if (message == "/quit") break;
-    
-    if (!message.empty()) {
-      boost::asio::write(socket, boost::asio::buffer(message + "\n"));
-      current_input = "";
+  std::cout << "> ";
+  std::cout.flush();
+  
+  while (running) {
+    if (_kbhit()) {
+      char ch = _getch();
       
-      {
+      if (ch == '\r' || ch == '\n') {
+        if (!input_buffer.empty()) {
+          send_message(socket, input_buffer);
+          
+          input_buffer.clear();
+          
+          std::lock_guard<std::mutex> lock(console_mutex);
+          std::cout << "\r" << std::string(100, ' ') << "\r";
+          std::cout << "> ";
+          std::cout.flush();
+        }
+        else {
+          std::lock_guard<std::mutex> lock(console_mutex);
+          std::cout << "\r> ";
+          std::cout.flush();
+        }
+      }
+      else if (ch == 8 || ch == 127) {
+        if (!input_buffer.empty()) {
+          input_buffer.pop_back();
+          
+          std::lock_guard<std::mutex> lock(console_mutex);
+          std::cout << "\r" << std::string(100, ' ') << "\r";
+          std::cout << "> " << input_buffer;
+          std::cout.flush();
+        }
+      }
+      else if (ch >= 32 && ch <= 126) {
+        input_buffer += ch;
+        
         std::lock_guard<std::mutex> lock(console_mutex);
-        std::cout << "\r" << std::string(100, ' ') << "\r";
+        std::cout << ch;
         std::cout.flush();
       }
     }
+    
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   
-  running = false;
   socket.close();
-  receiver.join();
+  reader.join();
   return 0;
 }
