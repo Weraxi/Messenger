@@ -1,0 +1,17 @@
+assembly/
+*.exe
+*.o
+*.obj
+
+.vscode/
+
+.vs/
+*.user
+*.suo
+Debug/
+Release/
+x64/
+ipch/
+
+.DS_Store
+Thumbs.db
